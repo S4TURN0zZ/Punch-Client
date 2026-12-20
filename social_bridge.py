@@ -33,8 +33,8 @@ class SocialBridge:
             ttl=result.get('ttl',0);matches=result.get('players',[])
             if type(ttl)!=int or not 0<ttl<=45 or not isinstance(matches,list) or not all(isinstance(x,str) and x in set(players)|{uid} for x in matches):raise ValueError()
             with self.account.lock:
-                if token!=self.account.token or self.account.social.get('enabled') is not True:raise ValueError()
-            write(path/'punch-social-display.json',{'uuid':uid,'players':matches[:251],'expires':now+ttl})
+                if token!=self.account.token or self.account.social.get('enabled') is not True or self.account.social.get('minecraft_linked') is not True:raise ValueError()
+                write(path/'punch-social-display.json',{'uuid':uid,'players':matches[:251],'expires':now+ttl})
         except Exception:
             # Do not show stale badges if web validation fails.
             try:(path/'punch-social-display.json').unlink(missing_ok=True)

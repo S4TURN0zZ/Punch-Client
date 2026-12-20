@@ -190,6 +190,7 @@ def action(a,d):
         exit_requested.set();return {"closed":True}
     if a=="prepare_engine":
         start_engine();return state()
+    if a=="punch-model":return web_account.model(d.get("id",""))
     if a=="social-action":
         action_name=d.get("action")
         check(action_name in ("enable","disable","request","accept","remove"),"Invalid social action.")
@@ -202,10 +203,17 @@ def action(a,d):
         if d.get("hide") is True:p.touch()
         else:p.unlink(missing_ok=True)
         return state()
+    if a=="punch-disconnect":
+        web_account.logout()
+        for game in (active_game,cfg):
+            if game:
+                for filename in ("punch-social-display.json","punch-social-friends.json","punch-account-display.json"):
+                    try:(instance(game)/"config"/filename).unlink(missing_ok=True)
+                    except OSError:pass
+        return state()
     check(not job["busy"],"Espera a que termine el proceso actual.")
     job["error"]=False
     if a=="punch-connect":web_account.start()
-    elif a=="punch-disconnect":web_account.logout()
     elif a=="punch-open":web_account.open(d.get("path","/account"))
     elif a=="punch-equip":
         web_account.equip(d.get("product",""),d.get("slot",""));web_account.game_snapshot(instance(cfg))
@@ -232,6 +240,12 @@ def action(a,d):
         updated=validate({**cfg,"name":d.get("name",""),"provider":"local"})
         check(updated["name"],"Introduce tu nombre de jugador.")
         write(settings,updated);cfg=updated;account=None
+    elif a=="forget-microsoft":
+        check(d.get("confirm") is True,"Confirma el cierre de las cuentas Microsoft guardadas.")
+        prism_bridge.forget_local_accounts()
+        account=None;cfg=validate({**cfg,"provider":"local","premium_name":""});write(settings,cfg)
+        profiles.update(prism_bridge.DATA/"accounts.json","",True)
+        report("Cuentas Microsoft eliminadas de Punch. Vuelve a iniciar sesión para jugar en premium.")
     elif a=="logout":
         account=None;cfg=validate({**cfg,"provider":"local"});write(settings,cfg);report("Modo offline seleccionado. Tu cuenta guardada sigue disponible.")
     elif a=="premium":
@@ -260,8 +274,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(data)
     def do_GET(self):
         path=self.path.split("?")[0]
-        mapping={"/":"index.html","/app.js":"app.js","/style.css":"style.css","/logo.png":"logo.png","/favicon.ico":"favicon.ico","/skin.svg":"skin.svg"}
-        mime={"index.html":"text/html; charset=utf-8","app.js":"text/javascript; charset=utf-8","style.css":"text/css; charset=utf-8","logo.png":"image/png","favicon.ico":"image/x-icon","skin.svg":"image/svg+xml"}
+        mapping={"/":"index.html","/app.js":"app.js","/model-viewer.js":"model-viewer.js","/style.css":"style.css","/logo.png":"logo.png","/favicon.ico":"favicon.ico","/skin.svg":"skin.svg"}
+        mime={"index.html":"text/html; charset=utf-8","app.js":"text/javascript; charset=utf-8","model-viewer.js":"text/javascript; charset=utf-8","style.css":"text/css; charset=utf-8","logo.png":"image/png","favicon.ico":"image/x-icon","skin.svg":"image/svg+xml"}
         if path=="/privacy":
             f=APP/"PRIVACY.md";return self.send(f.read_bytes() if f.is_file() else b"Consulta PRIVACY.md en el paquete fuente de Punch.","text/plain; charset=utf-8")
         if path=="/logo.png" and (feed.CACHE/"brand.png").is_file():return self.send((feed.CACHE/"brand.png").read_bytes(),"image/png")

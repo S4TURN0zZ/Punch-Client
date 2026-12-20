@@ -17,3 +17,15 @@ class Bridge(unittest.TestCase):
                 b.poll(game,'prism');self.assertEqual(req.call_count,1)
                 data=json.loads((p/'punch-social-display.json').read_text());self.assertEqual(data['players'],[uid]);self.assertNotIn('test',str(data))
                 a.social['enabled']=False;b.poll(game,'prism');self.assertFalse((p/'punch-social-display.json').exists());self.assertFalse(req.call_args.args[2]['active'])
+
+    def test_logged_out_during_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            game=Path(tmp);p=game/'config';p.mkdir();uid='b'*32
+            (p/'punch-social-request.json').write_text(json.dumps(dict(uuid=uid,active=True,time=int(time.time()),players=[uid])))
+            a=Account();b=SocialBridge(a)
+            def reply(*args,**kwargs):
+                a.token=''
+                return dict(players=[uid],ttl=45)
+            with patch('social_bridge.request',side_effect=reply):
+                b.poll(game,'prism')
+                self.assertFalse((p/'punch-social-display.json').exists())

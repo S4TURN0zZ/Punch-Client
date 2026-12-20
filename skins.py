@@ -24,7 +24,7 @@ def render(data,slim=False):
     part((36,52,36+w,64),(52,52,52+w,64),(12,8)) if skin.height==64 else part((44,20,44+w,32),None,(12,8),True)
     part((4,20,8,32),(4,36,8,48),(4,20))
     part((20,52,24,64),(4,52,8,64),(8,20)) if skin.height==64 else part((4,20,8,32),None,(8,20),True)
-    return {"head":data_uri(head.resize((64,64),Image.Resampling.NEAREST)),"body":data_uri(out.resize((128,256),Image.Resampling.NEAREST))}
+    return {"texture":data_uri(skin),"slim":bool(slim),"head":data_uri(head.resize((64,64),Image.Resampling.NEAREST)),"body":data_uri(out.resize((128,256),Image.Resampling.NEAREST))}
 def profile(data):
     active=next((s for s in data.get("skins",[]) if s.get("state")=="ACTIVE"),None)
     if not active:return {}

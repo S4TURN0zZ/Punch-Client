@@ -71,8 +71,12 @@ class Account:
     def logout(self):
         self.cancel.set()
         with self.lock:
-            t=self.token;b=self.base;self.token="";SESSION.unlink(missing_ok=True)
-        self.change(profile={},social={},pending={},status="Signed out",busy=False)
+            t=self.token;b=self.base;self.token=""
+            try:SESSION.unlink(missing_ok=True)
+            except OSError:
+                # Never silently claim a persistent sign-out if Windows denied deleting it.
+                self.change(profile={},social={},pending={},status="Signed out locally · session file could not be removed",busy=False)
+            else:self.change(profile={},social={},pending={},status="Signed out",busy=False)
         if t and b:
             def revoke():
                 try:request(b,"/api/v1/logout",{},t)
@@ -90,8 +94,10 @@ class Account:
                 code=x["device_code"];human=x["user_code"];uri=x["verification_uri"]
                 check(uri==base+"/device" and re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}",human) and re.fullmatch(r"[A-Za-z0-9_-]{40,70}",code),"Unexpected device authorization response.")
                 interval=max(5,min(30,int(x["interval"])));deadline=time.monotonic()+max(1,min(600,int(x["expires_in"])))
-                self.change(pending={"code":human,"url":uri},status="Approve the code in your browser")
-                webbrowser.open(uri)
+                with self.lock:
+                    if cancel.is_set() or self.cancel is not cancel:return
+                    self.change(pending={"code":human,"url":uri},status="Approve the code in your browser")
+                if not cancel.is_set():webbrowser.open(uri)
                 while not cancel.wait(interval) and time.monotonic()<deadline:
                     r=request(base,"/api/v1/device/token",{"device_code":code})
                     t=r.get("access_token")
@@ -101,7 +107,9 @@ class Account:
                             except Exception:pass
                             return
                         with self.lock:
-                            if cancel.is_set():return
+                            if cancel.is_set() or self.cancel is not cancel:
+                                threading.Thread(target=lambda:request(base,"/api/v1/logout",{},t),daemon=True).start()
+                                return
                             self.token=t
                             try:persist(base,t)
                             except OSError:pass # Continues in memory; never saves plaintext.
@@ -119,7 +127,7 @@ class Account:
         if not t or not b:return
         try:
             p=request(b,"/api/v1/me",token=t)
-            if p.get("http_status")==401:
+            if p.get("http_status") in (401,403):
                 with self.lock:
                     if t==self.token and b==self.base:self.logout();self.change(status="Session revoked or expired")
                 return
@@ -128,14 +136,14 @@ class Account:
             clean={"id":str(p.get("id",""))[:64],"username":p["username"][:40],"plan":{"name":"Premium" if p["plan"].get("name")=="Premium" else "Free","expires":int(p["plan"].get("expires") or 0)},"minecraft":{k:str(p["minecraft"].get(k,""))[:64] for k in ("uuid","name")} if isinstance(p.get("minecraft"),dict) else None,"inventory":{"items":[],"equipped":{}}}
             for i in p["inventory"].get("items",[])[:300]:
                 if isinstance(i,dict) and re.fullmatch(r"[a-f0-9]{32}",str(i.get("id",""))) and i.get("category") in CATEGORIES:
-                    clean["inventory"]["items"].append({k:str(i.get(k,""))[:600] for k in ("id","name","description","category","versions","access")})
+                    clean["inventory"]["items"].append({k:str(i.get(k,""))[:600] for k in ("id","name","description","category","versions","access")}|{"model_available":i.get("model_available") is True})
             ids={i["id"] for i in clean["inventory"]["items"]}
             clean["inventory"]["equipped"]={k:v for k,v in p["inventory"].get("equipped",{}).items() if k in CATEGORIES and v in ids}
             with self.lock:
                 if t==self.token and b==self.base:self.change(profile=clean,status="Connected")
         except Exception:
             with self.lock:
-                if t==self.token:self.change(profile={},status="Offline · account not verified")
+                if t==self.token:self.change(profile={},social={"unavailable":True},status="Offline · account not verified")
     def social_refresh(self,action=None):
         with self.lock:t=self.token;b=self.base
         if not t:return
@@ -152,6 +160,14 @@ class Account:
             with self.lock:
                 if t==self.token:self.change(social={"unavailable":True})
             if action is not None:raise
+    def model(self,pid):
+        check(isinstance(pid,str) and re.fullmatch(r"[a-f0-9]{32}",pid),"Invalid cosmetic.")
+        with self.lock:t=self.token;b=self.base
+        check(t,"Sign in to your Punch account.")
+        r=request(b,"/api/v1/models/"+pid,token=t,limit=32768)
+        check(not r.get("error") and r.get("schema")==1 and isinstance(r.get("parts"),list) and 1<=len(r["parts"])<=32,"Model unavailable.")
+        with self.lock:check(t==self.token,"Session ended.")
+        return r
     def equip(self,pid,slot):
         check(slot in CATEGORIES and (not pid or re.fullmatch(r"[a-f0-9]{32}",pid)),"Invalid cosmetic.")
         with self.lock:t=self.token;b=self.base

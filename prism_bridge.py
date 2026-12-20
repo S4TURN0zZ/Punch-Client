@@ -155,6 +155,15 @@ def command(exe, ident=None, profile=""):
     return args
 
 
+def forget_local_accounts():
+    """Clear only Punch's dedicated Minecraft account stores. No third-party launcher files."""
+    assert_closed()
+    for root in (DATA,ENGINE):
+        for name in ("accounts.json","accounts.json.bak","accounts.json.backup"):
+            path=root/name
+            if path.is_symlink():raise e.Problem("Unexpected account file link.")
+            path.unlink(missing_ok=True)
+
 def manager(report):
     global _proc
     exe = ensure(report)
