@@ -22,6 +22,7 @@ import device_auth as da
 import punch_account
 import mode_configs
 web_account=punch_account.Account()
+active_game=None
 
 settings=HOME/"settings.json"
 try: cfg=validate(read(settings,{}))
@@ -75,7 +76,7 @@ def auth():
     write(settings,new);cfg=new
 
 def work(action):
-    global job,cfg,account
+    global job,cfg,account,active_game
     try:
         if action=="catalog":catalog()
         elif action=="install":
@@ -85,7 +86,8 @@ def work(action):
                 install(cfg,report)
         elif action=="play":
             try:
-                web_account.game_snapshot(instance(cfg))
+                active_game=cfg.copy()
+                web_account.game_snapshot(instance(active_game))
                 active=mode_configs.active()
                 try:
                     profile=mode_configs.get(active)
@@ -97,6 +99,7 @@ def work(action):
                     if (prism_instance(cfg)/"punch-shared.json").is_file():prism_bridge.assert_closed()
                     play(cfg,None,report)
             finally:
+                active_game=None
                 pending=instance(cfg)/"config"/"punch-module-request.json"
                 if pending.exists() and cfg["mode"]=="fabric":
                     try:
@@ -145,6 +148,15 @@ def content_worker(stop):
             else:feed.sync(cfg.copy(),lambda _:None)
         except Exception:pass
         stop.wait(30)
+
+def account_worker(stop):
+    while not stop.is_set():
+        try:
+            web_account.refresh()
+            game=active_game
+            if game is not None:web_account.game_snapshot(instance(game))
+        except Exception:pass
+        stop.wait(15)
 
 def profile_worker(stop):
     while not stop.is_set():
@@ -285,7 +297,7 @@ def run():
         if "--test" not in sys.argv:
             threading.Thread(target=content_worker,args=(stop,),daemon=True).start()
             threading.Thread(target=profile_worker,args=(stop,),daemon=True).start()
-            threading.Thread(target=web_account.worker,args=(stop,),daemon=True).start()
+            threading.Thread(target=account_worker,args=(stop,),daemon=True).start()
             if os.name=="nt":start_engine()
         try:
             while not exit_requested.is_set() and (time.monotonic()-heartbeat<12 or job["busy"] or engine_init["busy"]):server.handle_request()
