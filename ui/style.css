@@ -78,3 +78,8 @@ dialog[open]{animation:dialog-enter .2s ease-out}
 .full-news-modal img{width:100%;height:auto;display:block;object-fit:contain}
 #message-dialog:has(.full-news-modal){width:min(1000px,94vw);max-width:94vw}
 .account-plan{display:inline-block;font-size:11px;font-weight:650;color:#8fdaa8;background:#22392b;border-radius:4px;padding:5px 8px;vertical-align:middle}.pair-code{margin-top:18px;background:#191b1f;border:1px solid #33373d;padding:19px;display:flex;flex-direction:column;align-items:flex-start;gap:12px}.pair-code strong{font-size:30px;letter-spacing:4px;color:#ffd05b}.inventory-list{margin-top:12px}.inventory-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #32343a}.inventory-row small{display:block;color:var(--muted);margin-top:5px}.config-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:11px}.config-list{margin-bottom:12px}.config-list small{color:var(--muted)}.config-list .row{flex-wrap:wrap}#config-create-form button{margin-top:10px;align-self:flex-start}.panel:has(#punch-site-form),.panel:has(.inventory-list){margin-bottom:14px}
+
+/* Independently authored cover and complete news images */
+.hero-bg{object-position:center!important}.hero-bg.hero-contain{object-fit:contain!important;object-position:center top!important;background:#101116}.news-card:not(.image-complete) .news-image img{object-fit:cover;object-position:center}.image-complete .news-image img{width:100%;height:auto;aspect-ratio:auto;object-fit:contain;object-position:center}
+
+.moon-hero .hero-bg{height:clamp(280px,40vw,400px);object-position:center;mask-image:linear-gradient(#000 65%,transparent)}

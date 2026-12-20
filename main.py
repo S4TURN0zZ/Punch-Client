@@ -127,8 +127,8 @@ def work(action):
         elif action=="compat":compatibility(cfg,report)
         elif action=="login":auth()
         elif action=="sync":
-            if web_account.base:feed.sync_web(web_account.base,report)
-            else:feed.sync(cfg,report)
+            try:feed.sync_web(web_account.base,report)
+            except Exception:feed.sync(cfg,report)
         report({"catalog":"Catálogo actualizado","install":"Perfil instalado","play":"Juego cerrado","login":"Cuenta Microsoft guardada. Ya puedes jugar","sync":"Contenido actualizado","compat":"Compatibilidad comprobada"}[action])
     except da.Cancelled as e:
         report(str(e))
@@ -144,8 +144,8 @@ def work(action):
 def content_worker(stop):
     while not stop.is_set():
         try:
-            if web_account.base:feed.sync_web(web_account.base,lambda _:None)
-            else:feed.sync(cfg.copy(),lambda _:None)
+            try:feed.sync_web(web_account.base,lambda _:None)
+            except Exception:feed.sync(cfg.copy(),lambda _:None)
         except Exception:pass
         stop.wait(30)
 
@@ -182,12 +182,9 @@ def action(a,d):
         exit_requested.set();return {"closed":True}
     if a=="prepare_engine":
         start_engine();return state()
-    if a=="show_engine":
-        prism_bridge.show_progress();return state()
     check(not job["busy"],"Espera a que termine el proceso actual.")
     job["error"]=False
-    if a=="punch-site":web_account.set_origin(d.get("origin",""))
-    elif a=="punch-connect":web_account.start()
+    if a=="punch-connect":web_account.start()
     elif a=="punch-disconnect":web_account.logout()
     elif a=="punch-open":web_account.open(d.get("path","/account"))
     elif a=="punch-equip":

@@ -7,42 +7,42 @@
         "classic",
         "optifine"
       ],
-      "sha256": "a26648de685d5c307f3635d27b43ffacc08034cd726d46731630f6ee73d65fc9",
+      "sha256": "1193d3718b613f45cf5aac1dd7daf523237287a31217d9ba98fed5565f1e7266",
       "java": 8
     },
     "1.12.2": {
       "modes": [
         "classic"
       ],
-      "sha256": "39857c7d91bf853e3c2832a92caf07742dcc6fa600fea5e5cdbdbe60bdb31314",
+      "sha256": "b985be7b0aa1f46b385ace4adb712d1e13468614a04aa9669a579f694e640465",
       "java": 8
     },
     "1.16.5": {
       "modes": [
         "fabric"
       ],
-      "sha256": "6bc76db42f175b7d24f09986e7515344c40239d39386d96a8e5063d9591083b9",
+      "sha256": "3119be5c5ccd7480407c433eabe03013602c928256c5f9c1c1bba9474284c9b2",
       "java": 8
     },
     "1.20.1": {
       "modes": [
         "fabric"
       ],
-      "sha256": "3d00d5aa4a081e581c2bfaead17b7d58e1a067ae0218c2ee2d5dd7b5193ecd17",
+      "sha256": "9e5ec461918fd4254565f5a331b33f9b7888334a14afceed44a5a5329a2bc050",
       "java": 17
     },
     "1.21": {
       "modes": [
         "fabric"
       ],
-      "sha256": "149db544740de85642e68acee694ea56ee082ad246cf40ca2b78ea5eabe1f98d",
+      "sha256": "80299a37b97152a4afaa9cf6cb455c6e83ec73fc251b9aeabd970d39ca6a0707",
       "java": 21
     },
     "1.21.1": {
       "modes": [
         "fabric"
       ],
-      "sha256": "2956aa1b399ab8d8be880b3fb2062c40724a66d46996e944990406a0b58acdd5",
+      "sha256": "e445069702cbe5e379d2648dcadef46a5374033f7a7b3acc164a940c4033fd94",
       "java": 21
     }
   }

@@ -59,8 +59,7 @@ def load_token(base):
 class Account:
     def __init__(self):
         self.lock=threading.RLock()
-        try:self.base=origin(read(CONFIG,{}).get("origin",CHANNEL.get("website","")))
-        except Exception:self.base=""
+        self.base="https://punchclient.redhosting.xyz"
         self.token=load_token(self.base);self.rev=0;self.profile={};self.pending={};self.status="Not connected";self.busy=False;self.cancel=threading.Event()
     def change(self,**kw):
         with self.lock:
@@ -69,12 +68,6 @@ class Account:
             if changed:self.rev+=1
     def state(self):
         with self.lock:return {"origin":self.base,"profile":self.profile.copy(),"pending":self.pending.copy(),"status":self.status,"busy":self.busy,"rev":self.rev,"connected":bool(self.profile) and bool(self.token)}
-    def set_origin(self,value):
-        new=origin(value)
-        if new==self.base:return
-        check(not self.busy,"Cancel the active authorization first.")
-        self.logout()
-        write(CONFIG,{"origin":new});self.change(base=new,status="Ready to connect" if new else "Not configured")
     def logout(self):
         self.cancel.set()
         with self.lock:

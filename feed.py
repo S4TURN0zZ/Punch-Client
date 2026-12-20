@@ -16,16 +16,16 @@ def string(x,n):
 
 def validate(obj):
     h=obj["hero"]
-    out={"hero":{"image":name(h["image"]),"title":string(h["title"],72),"subtitle":string(h["subtitle"],180)},"news":[]}
+    out={"hero":{"image":name(h.get("launcher_image") or h["image"]),"image_mode":h.get("launcher_image_mode",h.get("image_mode","cover")),"title":string(h["title"],72),"subtitle":string(h["subtitle"],180)},"news":[]}
     rows=obj["news"]; check(isinstance(rows,list) and len(rows)<=12,"Máximo 12 noticias.")
     for n in rows:
         out["news"].append({"title":string(n["title"],80),"category":string(n["category"],30),
-                             "description":string(n["description"],400),"image":name(n["image"]),"image_mode":n.get("image_mode","cover")})
-    check(all(n["image_mode"] in ("cover","contain") for n in out["news"]),"Modo de imagen inválido.")
+                             "description":string(n["description"],400),"image":name(n.get("image") or n.get("image_center") or n["image_full"]),"image_center":name(n.get("launcher_image_center") or n.get("launcherImage") or n.get("image_center") or n.get("image") or n["image_full"]),"image_full":name(n.get("launcher_image_full") or n.get("launcherImage") or n.get("image_full") or n.get("image") or n["image_center"]),"image_mode":n.get("image_mode","cover")})
+    check(out["hero"]["image_mode"] in ("cover","contain") and all(n["image_mode"] in ("cover","contain") for n in out["news"]),"Modo de imagen inválido.")
     return out
 
 def files(obj):
-    return set([obj["hero"]["image"]]+[x["image"] for x in obj["news"]])
+    return set([obj["hero"]["image"]]+[x[k] for x in obj["news"] for k in ("image","image_center","image_full")])
 
 def load():
     try:
@@ -43,6 +43,15 @@ def png(data):
     check(data[:8]==b"\x89PNG\r\n\x1a\n" and len(data)>=24 and data[12:16]==b"IHDR","Imagen PNG inválida.")
     w=int.from_bytes(data[16:20],"big"); h=int.from_bytes(data[20:24],"big")
     check(0<w<=4096 and 0<h<=4096,"Imagen superior a 4096px.")
+    return data
+
+def verify_image(n,data):
+    if n.endswith(".png"):return png(data)
+    from PIL import Image
+    import io
+    with Image.open(io.BytesIO(data)) as im:
+        check(im.format=="WEBP" and 0<im.width<=4096 and 0<im.height<=4096 and im.width*im.height<=16_000_000,"Invalid WebP.")
+        im.verify()
     return data
 
 # Separate from install/auth jobs. ETags avoid transferring unchanged images.
@@ -84,7 +93,7 @@ def sync(c,report):
                 data,tag=fetch(image_url,8*1024*1024,etags.get(image_url) if (CACHE/n).is_file() else None)
                 new_tags[image_url]=tag
                 if data is not None:
-                    data=png(data)
+                    data=verify_image(n,data)
                     if not (CACHE/n).is_file() or (CACHE/n).read_bytes()!=data:images[n]=data
             changed=bool(images) or obj!=old or not (CACHE/"manifest.json").is_file()
             CACHE.mkdir(parents=True,exist_ok=True)
@@ -108,27 +117,23 @@ def sync_web(base,report):
     global revision,status,last_success
     with lock:
         try:
-            base=origin(base);report("Consulting Punch website")
+            base=origin(base);report("Consultando novedades")
             data=request(base,"/api/v1/news")
             check(not data.get("error"),"Website news unavailable.")
-            hero=data.get("hero",{});news=data.get("news",[])[:12];images={}
+            hero=data.get("hero",{});news=data.get("news",[])[:12];images={};seen={}
             def asset(url):
                 check(isinstance(url,str) and url.startswith(base+"/") and not urllib.parse.urlsplit(url).query,"Unexpected image origin.")
+                if url in seen:return seen[url]
                 path=url[len(base):];check(re.fullmatch(r"/(?:static/images|media)/[A-Za-z0-9_-]+\.(?:png|webp)",path),"Invalid image path.")
                 ext=path.rsplit(".",1)[-1];n=hashlib.sha256(url.encode()).hexdigest()[:32]+"."+ext
-                if path.startswith("/media/") and (CACHE/n).is_file():return n
+                if path.startswith("/media/") and (CACHE/n).is_file():seen[url]=n;return n
                 raw=request(base,path,limit=8*1024*1024,raw=True)
                 check(isinstance(raw,bytes),"Invalid image.")
-                if ext=="png":png(raw)
-                else:
-                    from PIL import Image
-                    import io
-                    with Image.open(io.BytesIO(raw)) as image:
-                        check(image.format=="WEBP" and image.width*image.height<=16_000_000,"Invalid WebP.");image.verify()
+                verify_image(n,raw)
                 if not (CACHE/n).is_file() or (CACHE/n).read_bytes()!=raw:images[n]=raw
-                return n
-            obj=validate({"hero":{"title":str(hero["title"])[:72],"subtitle":str(hero["subtitle"] or "Minecraft, your way.")[:180],"image":asset(hero["image"])},
-                        "news":[{"title":str(n["title"])[:80],"category":str(n["category"])[:30],"description":str(n["description"])[:400],"image":asset(n["image"])} for n in news]})
+                seen[url]=n;return n
+            obj=validate({"hero":{"title":str(hero["title"])[:72],"subtitle":str(hero["subtitle"] or "Minecraft, your way.")[:180],"image":asset(hero.get("launcher_image") or hero["image"]),"image_mode":hero.get("launcher_image_mode",hero.get("image_mode","cover"))},
+                        "news":[{"title":str(n["title"])[:80],"category":str(n["category"])[:30],"description":str(n["description"])[:400],"image":asset(n.get("image") or n["image_center"]),"image_center":asset(n.get("launcher_image_center") or n.get("launcherImage") or n.get("image_center") or n["image"]),"image_full":asset(n.get("launcher_image_full") or n.get("launcherImage") or n.get("image_full") or n["image"])} for n in news]})
             if data.get("logo"):
                 logo=asset(data["logo"])
                 if logo.endswith(".png") and (logo in images or not (CACHE/"brand.png").exists()): images["brand.png"]=images.get(logo) or (CACHE/logo).read_bytes()
@@ -137,8 +142,8 @@ def sync_web(base,report):
                 tmp=CACHE/(n+".part");tmp.write_bytes(image_data);tmp.replace(CACHE/n)
             if images or obj!=old or not (CACHE/"manifest.json").is_file():
                 write(CACHE/"manifest.json",obj);revision+=1
-            status="Punch website · automatic updates";last_success=time.time()
+            status="Punch · actualización automática";last_success=time.time()
             return obj
         except Exception:
-            status="Website unavailable · cached content"
+            status="Sin conexión · contenido guardado"
             raise

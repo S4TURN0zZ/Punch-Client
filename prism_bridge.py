@@ -35,22 +35,22 @@ _ensure_lock=threading.Lock()
 
 def asset_for(release, architecture):
     """Only stable official Windows portable assets with a published SHA-256."""
-    e.check(not release.get('draft') and not release.get('prerelease'), 'Prism: la versión no es estable.')
+    e.check(not release.get('draft') and not release.get('prerelease'), 'La versión del motor no es estable.')
     tag = release.get('tag_name', '')
-    e.check(isinstance(tag, str) and re.fullmatch(r'v?\d+(?:\.\d+)+', tag), 'Prism: versión oficial inesperada.')
+    e.check(isinstance(tag, str) and re.fullmatch(r'v?\d+(?:\.\d+)+', tag), 'Versión del motor inesperada.')
     suffix = '-arm64' if architecture == 'arm64' else ''
-    e.check(architecture in ('x64', 'arm64'), 'Prism requiere Windows de 64 bits.')
+    e.check(architecture in ('x64', 'arm64'), 'El modo premium requiere Windows de 64 bits.')
     name = f'PrismLauncher-Windows-MSVC{suffix}-Portable-{tag.lstrip("v")}.zip'
     matches = [a for a in release.get('assets', []) if a.get('name') == name]
-    e.check(len(matches) == 1, 'No se encontró la versión portable oficial de Prism para tu equipo.')
+    e.check(len(matches) == 1, 'No se encontró el motor oficial para tu equipo.')
     asset = matches[0]
     url = asset.get('browser_download_url', '')
     expected = f'https://github.com/PrismLauncher/PrismLauncher/releases/download/{tag}/{name}'
-    e.check(url == expected, 'Prism: URL de descarga inesperada.')
+    e.check(url == expected, 'URL de descarga del motor inesperada.')
     digest = asset.get('digest', '')
-    e.check(isinstance(digest, str) and re.fullmatch(r'sha256:[0-9a-fA-F]{64}', digest), 'Prism no publicó un SHA-256 verificable. Usa su sitio oficial.')
+    e.check(isinstance(digest, str) and re.fullmatch(r'sha256:[0-9a-fA-F]{64}', digest), 'El motor no publicó un SHA-256 verificable.')
     size = asset.get('size')
-    e.check(type(size) is int and 0 < size <= MAX_ZIP, 'Prism: tamaño inesperado.')
+    e.check(type(size) is int and 0 < size <= MAX_ZIP, 'Tamaño del motor inesperado.')
     return url, digest[7:].lower(), size, tag
 
 
@@ -96,7 +96,7 @@ def download_asset(url, size, report):
             data.extend(chunk)
             e.check(len(data)<=size,'La descarga excede el tamaño oficial.')
             report('Descargando motor oficial · primera vez',len(data),size)
-    e.check(len(data)==size,'Descarga de Prism incompleta.')
+    e.check(len(data)==size,'Descarga del motor incompleta.')
     return data
 
 
@@ -108,27 +108,27 @@ def ensure(report):
 
 def _ensure(report):
     if os.name != 'nt':
-        raise e.Problem('El motor premium Prism de Punch está preparado para Windows 10/11 de 64 bits.')
+        raise e.Problem('El modo premium requiere Windows 10/11 de 64 bits.')
     if installed():
         marker = e.read(ENGINE / 'punch-verified.json', {})
-        e.check(marker.get('exe_sha256') == hashlib.sha256(EXE.read_bytes()).hexdigest(), 'Prism cambió o está dañado. Renombra prism-engine para descargar una copia oficial nueva.')
+        e.check(marker.get('exe_sha256') == hashlib.sha256(EXE.read_bytes()).hexdigest(), 'El motor de juego no superó la verificación de integridad. Consulta los registros de Punch.')
         return EXE
     arch = platform.machine().lower()
     arch = 'arm64' if arch in ('arm64', 'aarch64') else 'x64' if arch in ('amd64', 'x86_64') else arch
-    report('Consultando la versión oficial de Prism Launcher')
+    report('Comprobando motor de juego')
     url, digest, size, tag = asset_for(mods.api(RELEASE), arch)
-    report('Descargando Prism Launcher oficial · primera vez')
+    report('Descargando componentes de juego · primera vez')
     blob = download_asset(url, size, report)
-    e.check(len(blob) == size and hashlib.sha256(blob).hexdigest() == digest, 'La descarga de Prism no coincide con el SHA-256 oficial.')
+    e.check(len(blob) == size and hashlib.sha256(blob).hexdigest() == digest, 'La descarga del motor no coincide con el SHA-256 oficial.')
     e.HOME.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='prism-stage-', dir=e.HOME) as stage:
         target = Path(stage) / 'engine'
         target.mkdir()
-        report('Verificando y preparando Prism')
+        report('Verificando componentes de juego')
         extract_portable(blob, target)
         e.write(target / 'punch-verified.json', {'release': tag, 'zip_sha256': digest, 'exe_sha256': hashlib.sha256((target / 'prismlauncher.exe').read_bytes()).hexdigest()})
         # Never remove an existing, potentially user-managed directory.
-        e.check(not ENGINE.exists(), 'Ya existe prism-engine, pero está incompleto. Renómbralo para descargar Prism de nuevo.')
+        e.check(not ENGINE.exists(), 'La instalación del motor está incompleta. Consulta los registros de Punch.')
         target.rename(ENGINE)
     return EXE
 
@@ -346,5 +346,5 @@ def play(c, report):
         if monitor:
             try:monitor.tick(True);monitor.close()
             except Exception:pass
-    e.check(code == 0, 'Prism terminó con error. Abre Prism para consultar el registro y la cuenta Microsoft.')
+    e.check(code == 0, 'El juego terminó con un error. Consulta los registros o vuelve a conectar tu cuenta Microsoft.')
 
