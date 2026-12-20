@@ -1,0 +1,162 @@
+"""Separate Punch Account integration. The Minecraft/Prism session is never shared."""
+import base64,ctypes,json,os,re,secrets,threading,time,urllib.parse,urllib.request,urllib.error,webbrowser
+from pathlib import Path
+from engine import HOME,CHANNEL,read,write,Problem,check
+from ctypes import wintypes
+CONFIG=HOME/"punch-web.json"
+SESSION=HOME/"punch-account.dpapi"
+CATEGORIES=("Wings","Headbands","Capes","Fist Effects","Emotes","Animations","Auras","Trails","Particles","Other")
+def origin(value):
+    value=str(value).strip().rstrip("/")
+    if not value:return ""
+    u=urllib.parse.urlsplit(value)
+    check(u.hostname and not u.username and not u.password and not u.path and not u.query and not u.fragment and (u.scheme=="https" or (u.scheme=="http" and u.hostname in ("127.0.0.1","localhost"))),"Use your website HTTPS origin, for example https://punch.example.com.")
+    check(u.port is None or 1<=u.port<=65535,"Invalid port.")
+    return value
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+def request(base,path,data=None,token=None,limit=512*1024,raw=False):
+    base=origin(base);check(base,"Set the Punch website address first.")
+    check(path.startswith("/") and not path.startswith("//"),"Invalid API path.")
+    headers={"User-Agent":"PunchLauncher/0.1","Accept":"application/json"}
+    if token:headers["Authorization"]="Bearer "+token
+    b=None
+    if data is not None:b=json.dumps(data).encode();headers["Content-Type"]="application/json"
+    req=urllib.request.Request(base+path,b,headers=headers)
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as f:
+            v=f.read(limit+1);check(len(v)<=limit,"Server response too large.")
+            return v if raw else json.loads(v)
+    except urllib.error.HTTPError as e:
+        try:o=json.loads(e.read(4096))
+        except Exception:o={}
+        err=str(o.get("error","Request rejected"))[:160]
+        if raw:raise Problem("Image request rejected.")
+        return {"error":err,"http_status":e.code}
+    except (OSError,ValueError):raise Problem("Punch website is unavailable.")
+class Blob(ctypes.Structure):
+    _fields_=[("cbData",wintypes.DWORD),("pbData",ctypes.POINTER(ctypes.c_ubyte))]
+def dpapi(data,protect):
+    check(os.name=="nt","Persistent account storage is available only through Windows DPAPI.")
+    inp=ctypes.create_string_buffer(data);a=Blob(len(data),ctypes.cast(inp,ctypes.POINTER(ctypes.c_ubyte)));out=Blob()
+    crypto=ctypes.windll.crypt32;kernel=ctypes.windll.kernel32
+    kernel.LocalFree.argtypes=[ctypes.c_void_p];kernel.LocalFree.restype=ctypes.c_void_p
+    func=crypto.CryptProtectData if protect else crypto.CryptUnprotectData
+    func.argtypes=[ctypes.POINTER(Blob),ctypes.c_void_p,ctypes.POINTER(Blob),ctypes.c_void_p,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(Blob)]
+    func.restype=wintypes.BOOL
+    if not func(ctypes.byref(a),None,None,None,None,1,ctypes.byref(out)):raise OSError("DPAPI failed")
+    try:return ctypes.string_at(out.pbData,out.cbData)
+    finally:kernel.LocalFree(ctypes.cast(out.pbData,ctypes.c_void_p))
+def persist(base,token):
+    if os.name=="nt":
+        encrypted=dpapi(json.dumps({"origin":base,"token":token}).encode(),True)
+        temp=SESSION.with_suffix(".tmp");temp.write_bytes(encrypted);temp.replace(SESSION)
+def load_token(base):
+    if os.name!="nt" or not SESSION.is_file():return ""
+    try:
+        o=json.loads(dpapi(SESSION.read_bytes(),False));return o["token"] if o["origin"]==base and re.fullmatch(r"[A-Za-z0-9_-]{40,70}",o["token"]) else ""
+    except Exception:return ""
+class Account:
+    def __init__(self):
+        self.lock=threading.RLock()
+        try:self.base=origin(read(CONFIG,{}).get("origin",CHANNEL.get("website","")))
+        except Exception:self.base=""
+        self.token=load_token(self.base);self.rev=0;self.profile={};self.pending={};self.status="Not connected";self.busy=False;self.cancel=threading.Event()
+    def change(self,**kw):
+        with self.lock:
+            changed=any(getattr(self,k)!=v for k,v in kw.items())
+            for k,v in kw.items():setattr(self,k,v)
+            if changed:self.rev+=1
+    def state(self):
+        with self.lock:return {"origin":self.base,"profile":self.profile.copy(),"pending":self.pending.copy(),"status":self.status,"busy":self.busy,"rev":self.rev,"connected":bool(self.profile) and bool(self.token)}
+    def set_origin(self,value):
+        new=origin(value)
+        if new==self.base:return
+        check(not self.busy,"Cancel the active authorization first.")
+        self.logout()
+        write(CONFIG,{"origin":new});self.change(base=new,status="Ready to connect" if new else "Not configured")
+    def logout(self):
+        self.cancel.set()
+        with self.lock:
+            t=self.token;b=self.base;self.token="";SESSION.unlink(missing_ok=True)
+        self.change(profile={},pending={},status="Signed out",busy=False)
+        if t and b:
+            def revoke():
+                try:request(b,"/api/v1/logout",{},t)
+                except Exception:pass
+            threading.Thread(target=revoke,daemon=True).start()
+    def start(self):
+        check(self.base,"Set the Punch website address first.")
+        check(not self.busy,"Authorization is already running.")
+        self.logout();self.cancel=threading.Event();cancel=self.cancel;base=self.base
+        self.change(busy=True,status="Preparing browser authorization")
+        def worker():
+            try:
+                x=request(base,"/api/v1/device/start",{"name":"Punch Launcher"})
+                check(not x.get("error"),x.get("error","Unable to connect."))
+                code=x["device_code"];human=x["user_code"];uri=x["verification_uri"]
+                check(uri==base+"/device" and re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}",human) and re.fullmatch(r"[A-Za-z0-9_-]{40,70}",code),"Unexpected device authorization response.")
+                interval=max(5,min(30,int(x["interval"])));deadline=time.monotonic()+max(1,min(600,int(x["expires_in"])))
+                self.change(pending={"code":human,"url":uri},status="Approve the code in your browser")
+                webbrowser.open(uri)
+                while not cancel.wait(interval) and time.monotonic()<deadline:
+                    r=request(base,"/api/v1/device/token",{"device_code":code})
+                    t=r.get("access_token")
+                    if isinstance(t,str) and re.fullmatch(r"[A-Za-z0-9_-]{40,70}",t):
+                        if cancel.is_set():
+                            try:request(base,"/api/v1/logout",{},t)
+                            except Exception:pass
+                            return
+                        with self.lock:
+                            if cancel.is_set():return
+                            self.token=t
+                            try:persist(base,t)
+                            except OSError:pass # Continues in memory; never saves plaintext.
+                        self.refresh();return
+                    if r.get("error")=="slow_down":interval=min(30,interval+5)
+                    elif r.get("error")!="authorization_pending":raise Problem("Authorization expired or rejected.")
+                if not cancel.is_set():self.change(status="Authorization expired")
+            except Exception as exc:
+                if not cancel.is_set():self.change(status=str(exc)[:150] if isinstance(exc,Problem) else "Unable to authorize account")
+            finally:
+                if self.cancel is cancel:self.change(busy=False,pending={})
+        threading.Thread(target=worker,daemon=True).start()
+    def refresh(self):
+        with self.lock:t=self.token;b=self.base
+        if not t or not b:return
+        try:
+            p=request(b,"/api/v1/me",token=t)
+            if p.get("http_status")==401:
+                with self.lock:
+                    if t==self.token and b==self.base:self.logout();self.change(status="Session revoked or expired")
+                return
+            check(not p.get("error") and isinstance(p.get("username"),str) and isinstance(p.get("plan"),dict) and isinstance(p.get("inventory"),dict),"Invalid account response.")
+            # Explicit public DTO. No access token or provider secrets returned to the browser or game.
+            clean={"id":str(p.get("id",""))[:64],"username":p["username"][:40],"plan":{"name":"Premium" if p["plan"].get("name")=="Premium" else "Free","expires":int(p["plan"].get("expires") or 0)},"minecraft":{k:str(p["minecraft"].get(k,""))[:64] for k in ("uuid","name")} if isinstance(p.get("minecraft"),dict) else None,"inventory":{"items":[],"equipped":{}}}
+            for i in p["inventory"].get("items",[])[:300]:
+                if isinstance(i,dict) and re.fullmatch(r"[a-f0-9]{32}",str(i.get("id",""))) and i.get("category") in CATEGORIES:
+                    clean["inventory"]["items"].append({k:str(i.get(k,""))[:600] for k in ("id","name","description","category","versions","access")})
+            ids={i["id"] for i in clean["inventory"]["items"]}
+            clean["inventory"]["equipped"]={k:v for k,v in p["inventory"].get("equipped",{}).items() if k in CATEGORIES and v in ids}
+            with self.lock:
+                if t==self.token and b==self.base:self.change(profile=clean,status="Connected")
+        except Exception:
+            with self.lock:
+                if t==self.token:self.change(profile={},status="Offline · account not verified")
+    def equip(self,pid,slot):
+        check(slot in CATEGORIES and (not pid or re.fullmatch(r"[a-f0-9]{32}",pid)),"Invalid cosmetic.")
+        with self.lock:t=self.token;b=self.base
+        check(t,"Sign in to your Punch account.")
+        r=request(b,"/api/v1/equip",{"product":pid,"slot":slot},t);check(not r.get("error"),r.get("error","Unable to equip."));self.refresh()
+    def open(self,path):
+        check(self.base,"Configure the website first.")
+        check(path in ("/","/account","/store","/subscriptions","/device","/download"),"Invalid page.")
+        webbrowser.open(self.base+path)
+    def worker(self,stop):
+        while not stop.is_set():
+            self.refresh();stop.wait(15)
+    def game_snapshot(self,game):
+        # Cosmetic display only; this isn't a grant or a server authorization token.
+        p=self.state()["profile"]
+        file=game/"config"/"punch-account-display.json"
+        write(file,{"username":p.get("username",""),"plan":p.get("plan",{}),"inventory":p.get("inventory",{}),"verified_at":int(time.time()) if p else 0})

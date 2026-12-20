@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "release": "0.1",
+  "versions": {
+    "1.8.9": {
+      "modes": [
+        "classic",
+        "optifine"
+      ],
+      "sha256": "9fa96fabf1d8307ddcfc35cd5db09659ed2b902cea7302433b794ee3f5343b94",
+      "java": 8
+    },
+    "1.12.2": {
+      "modes": [
+        "classic"
+      ],
+      "sha256": "74ba7064c90f31d3daf5d9b434df8dee57e3ab4eacf50d500c10f0f3a972eaa5",
+      "java": 8
+    },
+    "1.16.5": {
+      "modes": [
+        "fabric"
+      ],
+      "sha256": "b69b2ec4332750a12638b41536a1313752d474335629237711915ca659dc8301",
+      "java": 8
+    },
+    "1.20.1": {
+      "modes": [
+        "fabric"
+      ],
+      "sha256": "9770991a7db763e7052e7c59051bb91344aaf0f4d35503c72f0bdb7f6b2d0016",
+      "java": 17
+    },
+    "1.21": {
+      "modes": [
+        "fabric"
+      ],
+      "sha256": "4df0825c599099487de1331533c196c40839153eda85cb9b4fab54f9aaca631f",
+      "java": 21
+    },
+    "1.21.1": {
+      "modes": [
+        "fabric"
+      ],
+      "sha256": "d7abb5e60d9ca0abd5e85f4a981b7cc53c982c947a9ff23db0a7669f1a695a32",
+      "java": 21
+    }
+  }
+}

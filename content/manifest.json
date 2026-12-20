@@ -1,0 +1,21 @@
+{
+  "hero": {
+    "image": "moon.png",
+    "title": "Shattered Moon",
+    "subtitle": "Tu mundo, tu rendimiento. Entra a Minecraft con Punch Client."
+  },
+  "news": [
+    {
+      "title": "Punch Client 0.4",
+      "category": "ACTUALIZACIÓN",
+      "description": "Nuevo Punch Legacy para 1.8.9, interfaz con animaciones y canal público de novedades.",
+      "image": "launch.png"
+    },
+    {
+      "title": "Rendimiento y módulos",
+      "category": "MÓDULOS",
+      "description": "Sodium, Lithium e Iris en perfiles compatibles. OptiFine importable en 1.8.9 Forge.",
+      "image": "mods.png"
+    }
+  ]
+}
