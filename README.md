@@ -82,3 +82,10 @@ No se desactiva Windows Defender ni SmartScreen. Para reducir alertas de reputac
 - Sumas de verificación: https://github.com/S4TURN0zZ/Punch-Releases
 
 La primera distribución sigue siendo privada para pruebas. El canal de noticias sigue usando la ruta pública PUNCH-LAUNCHER/content/manifest.json del repositorio Punch-Content. La web y el bot se administran por separado. Las compilaciones de prueba se generan en Actions del repositorio privado Punch-Web.
+
+### Punch Social (v0.1)
+Connect Punch Account, link your licensed Minecraft identity on the official web and enable Social.
+Open Punch Account to send, accept or remove friend requests. Right Shift → Social shows friend
+status and toggles client badges. Badges are shown on TAB and existing player labels in the six
+supported Core versions. Opt-in and verified Minecraft UUID are checked by the server; offline
+accounts can manage friends but do not advertise a verified badge. No server address is sent.

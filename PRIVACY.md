@@ -14,3 +14,11 @@ Canal de transparencia: https://github.com/S4TURN0zZ/Punch-Content
 
 ## Panel complementario
 El panel Windows de las versiones sin HUD nativo comprueba la ventana activa y los identificadores de proceso del lanzamiento para detectar exclusivamente Shift derecho mientras Minecraft o el panel estén enfocados. No intercepta contraseñas ni registra pulsaciones. No realiza conexiones de red. Los cambios de ajustes se guardan localmente y se aplican al próximo arranque.
+
+Punch Social is disabled by default. Enabling it lets other opted-in verified users identify your
+Minecraft UUID as active and lets friends see whether you are playing. The game supplies a list
+of UUIDs already available in the roster, not chat or server addresses. UUID matching is not
+proof of the server's identity. The backend does not retain rosters. Presence expires within
+45 seconds and can be disabled in Punch Account. The game receives a short-lived local display
+file without any account credential. Friend invitations are managed through the official website
+and launcher; local badge rendering can be disabled in the in-game Social menu.

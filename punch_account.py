@@ -60,19 +60,19 @@ class Account:
     def __init__(self):
         self.lock=threading.RLock()
         self.base="https://punchclient.redhosting.xyz"
-        self.token=load_token(self.base);self.rev=0;self.profile={};self.pending={};self.status="Not connected";self.busy=False;self.cancel=threading.Event()
+        self.token=load_token(self.base);self.rev=0;self.profile={};self.social={};self.pending={};self.status="Not connected";self.busy=False;self.cancel=threading.Event()
     def change(self,**kw):
         with self.lock:
             changed=any(getattr(self,k)!=v for k,v in kw.items())
             for k,v in kw.items():setattr(self,k,v)
             if changed:self.rev+=1
     def state(self):
-        with self.lock:return {"origin":self.base,"profile":self.profile.copy(),"pending":self.pending.copy(),"status":self.status,"busy":self.busy,"rev":self.rev,"connected":bool(self.profile) and bool(self.token)}
+        with self.lock:return {"origin":self.base,"profile":self.profile.copy(),"social":self.social.copy(),"pending":self.pending.copy(),"status":self.status,"busy":self.busy,"rev":self.rev,"connected":bool(self.profile) and bool(self.token)}
     def logout(self):
         self.cancel.set()
         with self.lock:
             t=self.token;b=self.base;self.token="";SESSION.unlink(missing_ok=True)
-        self.change(profile={},pending={},status="Signed out",busy=False)
+        self.change(profile={},social={},pending={},status="Signed out",busy=False)
         if t and b:
             def revoke():
                 try:request(b,"/api/v1/logout",{},t)
@@ -136,6 +136,22 @@ class Account:
         except Exception:
             with self.lock:
                 if t==self.token:self.change(profile={},status="Offline · account not verified")
+    def social_refresh(self,action=None):
+        with self.lock:t=self.token;b=self.base
+        if not t:return
+        try:
+            x=request(b,"/api/v1/social",action,t)
+            check(not x.get("error"),x.get("error","Social unavailable"))
+            clean={"enabled":x.get("enabled") is True,"minecraft_linked":x.get("minecraft_linked") is True,"online":x.get("online") is True,"friends":[]}
+            for f in x.get("friends",[])[:100]:
+                if isinstance(f,dict) and re.fullmatch(r"[0-9a-f]{32}",str(f.get("id",""))) and f.get("status") in ("friend","incoming","outgoing"):
+                    clean["friends"].append({"id":f["id"],"username":str(f.get("username",""))[:24],"status":f["status"],"online":f.get("online") is True})
+            with self.lock:
+                if t==self.token:self.change(social=clean)
+        except Exception:
+            with self.lock:
+                if t==self.token:self.change(social={"unavailable":True})
+            if action is not None:raise
     def equip(self,pid,slot):
         check(slot in CATEGORIES and (not pid or re.fullmatch(r"[a-f0-9]{32}",pid)),"Invalid cosmetic.")
         with self.lock:t=self.token;b=self.base
@@ -143,7 +159,7 @@ class Account:
         r=request(b,"/api/v1/equip",{"product":pid,"slot":slot},t);check(not r.get("error"),r.get("error","Unable to equip."));self.refresh()
     def open(self,path):
         check(self.base,"Configure the website first.")
-        check(path in ("/","/account","/store","/subscriptions","/device","/download"),"Invalid page.")
+        check(path in ("/","/account","/store","/subscriptions","/device","/download","/social"),"Invalid page.")
         webbrowser.open(self.base+path)
     def worker(self,stop):
         while not stop.is_set():
@@ -152,4 +168,7 @@ class Account:
         # Cosmetic display only; this isn't a grant or a server authorization token.
         p=self.state()["profile"]
         file=game/"config"/"punch-account-display.json"
+        social=self.state()["social"]
+        display={"expires":int(time.time())+35 if social and not social.get("unavailable") else 0,"enabled":social.get("enabled") is True,"minecraft_linked":social.get("minecraft_linked") is True,"friends":[{k:f[k] for k in ("username","status","online")} for f in social.get("friends",[])]}
+        write(game/"config"/"punch-social-friends.json",display)
         write(file,{"username":p.get("username",""),"plan":p.get("plan",{}),"inventory":p.get("inventory",{}),"verified_at":int(time.time()) if p else 0})

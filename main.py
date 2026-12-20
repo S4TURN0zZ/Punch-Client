@@ -21,8 +21,10 @@ import skins
 import device_auth as da
 import punch_account
 import mode_configs
+import social_bridge
 web_account=punch_account.Account()
 active_game=None
+social=social_bridge.SocialBridge(web_account)
 
 settings=HOME/"settings.json"
 try: cfg=validate(read(settings,{}))
@@ -86,6 +88,10 @@ def work(action):
                 install(cfg,report)
         elif action=="play":
             try:
+                # Reset stale display/request before starting a new game.
+                game_dir=instance(cfg)/"config"
+                for filename in ("punch-social-request.json","punch-social-display.json","punch-social-friends.json"):
+                    (game_dir/filename).unlink(missing_ok=True)
                 active_game=cfg.copy()
                 web_account.game_snapshot(instance(active_game))
                 active=mode_configs.active()
@@ -100,6 +106,7 @@ def work(action):
                     play(cfg,None,report)
             finally:
                 active_game=None
+                (instance(cfg)/"config"/"punch-social-friends.json").unlink(missing_ok=True)
                 pending=instance(cfg)/"config"/"punch-module-request.json"
                 if pending.exists() and cfg["mode"]=="fabric":
                     try:
@@ -153,6 +160,7 @@ def account_worker(stop):
     while not stop.is_set():
         try:
             web_account.refresh()
+            web_account.social_refresh()
             game=active_game
             if game is not None:web_account.game_snapshot(instance(game))
         except Exception:pass
@@ -170,7 +178,7 @@ def state():
     if cfg["provider"]!="prism":profile={**profile,"name":"","skin":{}}
     elif cfg["premium_name"] and profile["name"].casefold()!=cfg["premium_name"].casefold():profile={**profile,"name":"","skin":{}}
     files={d:sorted(x.name for x in (p/d).iterdir() if x.is_file() and x.suffix in (".zip",".jar",".disabled")) for d in ("mods","shaderpacks","resourcepacks")}
-    return {"punch_account":web_account.state(),"mode_configs":mode_configs.list_configs(),"active_mode_config":mode_configs.active(),"cfg":cfg,"account":profile["name"],"profile_rev":profile_rev,"premium_profiles":profile["names"],"premium":cfg["provider"]=="prism","prism_installed":prism_bridge.installed(),"engine_init":engine_init.copy(),"ready":prism_bridge.ready(cfg) if cfg["provider"]=="prism" else ready(cfg),"job":{**job,"engine_active":prism_bridge._quiet_active},"skin":profile["skin"],"compat":read(p/".punch-compat.json",{}),"hud":hud_supported(cfg),"optifine":optifine_file(cfg).is_file() if cfg["mode"]=="optifine" else False,
+    return {"punch_account":web_account.state(),"social_badges_hidden":(instance(active_game or cfg)/"config"/"punch-social-hide").exists(),"mode_configs":mode_configs.list_configs(),"active_mode_config":mode_configs.active(),"cfg":cfg,"account":profile["name"],"profile_rev":profile_rev,"premium_profiles":profile["names"],"premium":cfg["provider"]=="prism","prism_installed":prism_bridge.installed(),"engine_init":engine_init.copy(),"ready":prism_bridge.ready(cfg) if cfg["provider"]=="prism" else ready(cfg),"job":{**job,"engine_active":prism_bridge._quiet_active},"skin":profile["skin"],"compat":read(p/".punch-compat.json",{}),"hud":hud_supported(cfg),"optifine":optifine_file(cfg).is_file() if cfg["mode"]=="optifine" else False,
             "versions":read(HOME/"catalog.json",[]),"files":files,"content":feed.load(),"content_rev":feed.revision,"content_status":feed.status,
             "installed":sorted(x.name for x in (HOME/"profiles").iterdir() if (x/".punch.json").exists())}
 
@@ -182,6 +190,18 @@ def action(a,d):
         exit_requested.set();return {"closed":True}
     if a=="prepare_engine":
         start_engine();return state()
+    if a=="social-action":
+        action_name=d.get("action")
+        check(action_name in ("enable","disable","request","accept","remove"),"Invalid social action.")
+        web_account.social_refresh({"action":action_name,"id":d.get("id",""),"username":d.get("username","")})
+        return state()
+    if a=="social-manage":
+        web_account.open("/social");return state()
+    if a=="social-badges":
+        p=instance(active_game or cfg)/"config"/"punch-social-hide"
+        if d.get("hide") is True:p.touch()
+        else:p.unlink(missing_ok=True)
+        return state()
     check(not job["busy"],"Espera a que termine el proceso actual.")
     job["error"]=False
     if a=="punch-connect":web_account.start()
@@ -295,6 +315,7 @@ def run():
             threading.Thread(target=content_worker,args=(stop,),daemon=True).start()
             threading.Thread(target=profile_worker,args=(stop,),daemon=True).start()
             threading.Thread(target=account_worker,args=(stop,),daemon=True).start()
+            threading.Thread(target=social.run,args=(stop,lambda:active_game,instance),daemon=True).start()
             if os.name=="nt":start_engine()
         try:
             while not exit_requested.is_set() and (time.monotonic()-heartbeat<12 or job["busy"] or engine_init["busy"]):server.handle_request()
