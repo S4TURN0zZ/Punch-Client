@@ -89,3 +89,7 @@ Open Punch Account to send, accept or remove friend requests. Right Shift → So
 status and toggles client badges. Badges are shown on TAB and existing player labels in the six
 supported Core versions. Opt-in and verified Minecraft UUID are checked by the server; offline
 accounts can manage friends but do not advertise a verified badge. No server address is sent.
+
+The local player's own Punch badge is rendered independently of account linking or API
+availability. Remote badges still require verified presence. Update the launcher and select
+the supported profile to replace its bundled Core automatically; worlds are preserved.

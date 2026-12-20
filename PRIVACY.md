@@ -22,3 +22,6 @@ proof of the server's identity. The backend does not retain rosters. Presence ex
 45 seconds and can be disabled in Punch Account. The game receives a short-lived local display
 file without any account credential. Friend invitations are managed through the official website
 and launcher; local badge rendering can be disabled in the in-game Social menu.
+
+The logo next to your own name is a local client indicator, not proof of Microsoft ownership
+or account verification; it does not require a network request or enable presence sharing.
