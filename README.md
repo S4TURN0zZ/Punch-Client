@@ -73,3 +73,12 @@ settings and compatible mods on next launch. No FPS improvement is guaranteed.
 El EXE generado por PyInstaller `--onefile` lleva el intérprete Python y las bibliotecas necesarias dentro del paquete; no instala Python globalmente ni requiere que el jugador lo tenga instalado. Al cerrar la ventana de Punch, la UI envía una solicitud local autenticada de cierre (`pagehide`, `keepalive`). Si el navegador cierra sin entregar ese evento, el servidor local termina por inactividad tras 12 segundos, siempre que no haya una tarea de instalación/lanzamiento en curso. El proceso de Minecraft/Prism y el panel auxiliar se mantienen durante la sesión de juego y se limpian cuando termina el juego.
 
 No se desactiva Windows Defender ni SmartScreen. Para reducir alertas de reputación, firma Authenticode el instalador y el EXE con un certificado legítimo de firma de código, publica SHA-256 y analiza cada build. La firma no garantiza ausencia de detecciones ni elimina inmediatamente todas las advertencias SmartScreen.
+
+## Repositorios oficiales
+
+- Launcher: https://github.com/S4TURN0zZ/Punch-Client
+- Core: https://github.com/S4TURN0zZ/Punch-Core
+- Noticias: https://github.com/S4TURN0zZ/Punch-Content
+- Sumas de verificación: https://github.com/S4TURN0zZ/Punch-Releases
+
+La primera distribución sigue siendo privada para pruebas. El canal de noticias sigue usando la ruta pública PUNCH-LAUNCHER/content/manifest.json del repositorio Punch-Content. La web y el bot se administran por separado. Las compilaciones de prueba se generan en Actions del repositorio privado Punch-Web.
