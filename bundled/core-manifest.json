@@ -21,28 +21,28 @@
       "modes": [
         "fabric"
       ],
-      "sha256": "32634c7f6cf0f5d561bb0e9d80802970d1a06f4d8122aa58e127c8260893deb7",
+      "sha256": "b2bf2e49c19428bbdab8ae48811afe1b22edad5931170493136266a5afa018c5",
       "java": 8
     },
     "1.20.1": {
       "modes": [
         "fabric"
       ],
-      "sha256": "acd8e3907971f7f038e0bef4a74fbe3690f975a96d33ba4c21965d87bb92defe",
+      "sha256": "bb393fa644b64068d23c188b3fc1dd51ab365ca27adda1a09cf23807545fe28d",
       "java": 17
     },
     "1.21": {
       "modes": [
         "fabric"
       ],
-      "sha256": "74b174778fd13e559497d72e4f63527e151fec37fce3cd6f54e8ac38473ae94c",
+      "sha256": "1209244a09263a4ddfb1cd16aac94c2518f2eba79c8fbdad34d6f06ee29d6281",
       "java": 21
     },
     "1.21.1": {
       "modes": [
         "fabric"
       ],
-      "sha256": "fd8e8b24347b49abfbc396fba292ae7ec66480bcd2da13e372584119d9fe4e95",
+      "sha256": "879307e228150bd17e69420f7e67dcb012f4702a3f7125151d4826d350bc28e7",
       "java": 21
     }
   }
