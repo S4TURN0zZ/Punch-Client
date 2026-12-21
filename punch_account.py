@@ -60,7 +60,7 @@ class Account:
     def __init__(self):
         self.lock=threading.RLock()
         self.base="https://punchclient.redhosting.xyz"
-        self.token=load_token(self.base);self.rev=0;self.profile={};self.social={};self.pending={};self.status="Not connected";self.busy=False;self.cancel=threading.Event()
+        self.token=load_token(self.base);self.rev=0;self.profile={};self.social={};self.pending={};self.status="Not connected";self.busy=False;self.cancel=threading.Event();self.model_cache={};self.preview_model=""
     def change(self,**kw):
         with self.lock:
             changed=any(getattr(self,k)!=v for k,v in kw.items())
@@ -71,7 +71,7 @@ class Account:
     def logout(self):
         self.cancel.set()
         with self.lock:
-            t=self.token;b=self.base;self.token=""
+            t=self.token;b=self.base;self.token="";self.model_cache.clear();self.preview_model=""
             try:SESSION.unlink(missing_ok=True)
             except OSError:
                 # Never silently claim a persistent sign-out if Windows denied deleting it.
@@ -180,11 +180,48 @@ class Account:
     def worker(self,stop):
         while not stop.is_set():
             self.refresh();stop.wait(15)
-    def game_snapshot(self,game):
+    def process_game_requests(self,game):
+        # Move each request out of the writer's path first, so a later click cannot be lost.
+        for name,action in (("punch-cosmetic-request.json","equip"),("punch-model-preview-request.json","preview")):
+            src=game/"config"/name;claim=src.with_suffix(".processing")
+            try:src.replace(claim)
+            except OSError:continue
+            try:
+                check(claim.stat().st_size<=1024,"Request too large.")
+                data=json.loads(claim.read_text(encoding="utf-8"))
+                if action=="equip":self.equip(data.get("product",""),data.get("slot",""))
+                else:
+                    pid=data.get("product","")
+                    with self.lock:
+                        allowed={i["id"] for i in self.profile.get("inventory",{}).get("items",[]) if i.get("model_available")}
+                        self.preview_model=pid if pid in allowed else ""
+            except Exception:pass
+            finally:claim.unlink(missing_ok=True)
+    def sync_models(self):
+        with self.lock:
+            t=self.token; inv=self.profile.get("inventory",{})
+            allowed={i["id"] for i in inv.get("items",[]) if i.get("model_available")}
+            ids=list(dict.fromkeys([self.preview_model,*inv.get("equipped",{}).values()]))
+            ids=[i for i in ids if i in allowed][:10]
+            self.model_cache={i:v for i,v in self.model_cache.items() if i in ids}
+            now=time.monotonic();pending=[i for i in ids if i not in self.model_cache or now-self.model_cache[i][0]>120][:2]
+        if not t:return
+        for i in pending:
+            try:r=self.model(i)
+            except Exception:continue
+            with self.lock:
+                if t==self.token:self.model_cache[i]=(time.monotonic(),r)
+    def game_snapshot(self,game,skin=None):
         # Cosmetic display only; this isn't a grant or a server authorization token.
         p=self.state()["profile"]
         file=game/"config"/"punch-account-display.json"
         social=self.state()["social"]
         display={"expires":int(time.time())+35 if social and not social.get("unavailable") else 0,"enabled":social.get("enabled") is True,"minecraft_linked":social.get("minecraft_linked") is True,"friends":[{k:f[k] for k in ("username","status","online")} for f in social.get("friends",[])]}
         write(game/"config"/"punch-social-friends.json",display)
-        write(file,{"username":p.get("username",""),"plan":p.get("plan",{}),"inventory":p.get("inventory",{}),"verified_at":int(time.time()) if p else 0})
+        with self.lock:
+            allowed={i["id"] for i in p.get("inventory",{}).get("items",[]) if i.get("model_available")}
+            shapes={i:v[1] for i,v in self.model_cache.items() if i in allowed and time.monotonic()-v[0]<180}
+        write(file,{"username":p.get("username",""),"plan":p.get("plan",{}),"inventory":p.get("inventory",{}),"models":shapes,"verified_at":int(time.time()) if p else 0})
+        if skin is not None:
+            texture=skin.get("texture","")
+            write(game/"config"/"punch-preview-skin.json",{"texture":texture if isinstance(texture,str) and len(texture)<=45000 and texture.startswith("data:image/png;base64,") else "","slim":bool(skin.get("slim"))})

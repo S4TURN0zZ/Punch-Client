@@ -84,3 +84,8 @@ dialog[open]{animation:dialog-enter .2s ease-out}
 
 .moon-hero .hero-bg{height:clamp(280px,40vw,400px);object-position:center;mask-image:linear-gradient(#000 65%,transparent)}
 .model-dialog{width:min(610px,82vw)}.model-dialog canvas{width:100%;height:auto;max-height:55vh;object-fit:contain;border:1px solid #333944;border-radius:8px;touch-action:none;cursor:grab;display:block}.model-dialog canvas:active{cursor:grabbing}.model-dialog .row{margin:12px 0;flex-wrap:wrap}.inventory-row .outline{white-space:nowrap}.model-dialog p{color:var(--muted);font-size:13px}
+
+/* Smooth interactions without interfering with focus or game launch. */
+button,.inventory-row,.nav-item{transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.model-dialog canvas{touch-action:none;cursor:grab}.model-dialog canvas:active{cursor:grabbing}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}

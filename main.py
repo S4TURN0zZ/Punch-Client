@@ -90,10 +90,10 @@ def work(action):
             try:
                 # Reset stale display/request before starting a new game.
                 game_dir=instance(cfg)/"config"
-                for filename in ("punch-social-request.json","punch-social-display.json","punch-social-friends.json"):
+                for filename in ("punch-social-request.json","punch-social-display.json","punch-social-friends.json","punch-model-preview-request.json","punch-preview-skin.json"):
                     (game_dir/filename).unlink(missing_ok=True)
                 active_game=cfg.copy()
-                web_account.game_snapshot(instance(active_game))
+                web_account.game_snapshot(instance(active_game),preview_skin(active_game))
                 active=mode_configs.active()
                 try:
                     profile=mode_configs.get(active)
@@ -156,15 +156,25 @@ def content_worker(stop):
         except Exception:pass
         stop.wait(30)
 
+def preview_skin(game):
+    _,profile=profiles.snapshot()
+    return profile.get("skin",{}) if game.get("provider")=="prism" and profile.get("name","").casefold()==game.get("premium_name","").casefold() else {}
 def account_worker(stop):
+    next_refresh=0
     while not stop.is_set():
         try:
-            web_account.refresh()
-            web_account.social_refresh()
+            if time.monotonic()>=next_refresh:
+                web_account.refresh()
+                web_account.social_refresh()
+                next_refresh=time.monotonic()+15
             game=active_game
-            if game is not None:web_account.game_snapshot(instance(game))
+            if game is not None:
+                directory=instance(game)
+                web_account.process_game_requests(directory)
+                web_account.sync_models()
+                if active_game is game:web_account.game_snapshot(directory,preview_skin(game))
         except Exception:pass
-        stop.wait(15)
+        stop.wait(2 if active_game else 5)
 
 def profile_worker(stop):
     while not stop.is_set():
@@ -274,8 +284,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(data)
     def do_GET(self):
         path=self.path.split("?")[0]
-        mapping={"/":"index.html","/app.js":"app.js","/model-viewer.js":"model-viewer.js","/style.css":"style.css","/logo.png":"logo.png","/favicon.ico":"favicon.ico","/skin.svg":"skin.svg"}
-        mime={"index.html":"text/html; charset=utf-8","app.js":"text/javascript; charset=utf-8","model-viewer.js":"text/javascript; charset=utf-8","style.css":"text/css; charset=utf-8","logo.png":"image/png","favicon.ico":"image/x-icon","skin.svg":"image/svg+xml"}
+        mapping={"/":"index.html","/app.js":"app.js","/model-viewer.js":"model-viewer.js","/style.css":"style.css","/logo.png":"logo.png","/favicon.ico":"favicon.ico","/skin.svg":"skin.svg","/preview-skin.png":"preview-skin.png"}
+        mime={"index.html":"text/html; charset=utf-8","app.js":"text/javascript; charset=utf-8","model-viewer.js":"text/javascript; charset=utf-8","style.css":"text/css; charset=utf-8","logo.png":"image/png","favicon.ico":"image/x-icon","skin.svg":"image/svg+xml","preview-skin.png":"image/png"}
         if path=="/privacy":
             f=APP/"PRIVACY.md";return self.send(f.read_bytes() if f.is_file() else b"Consulta PRIVACY.md en el paquete fuente de Punch.","text/plain; charset=utf-8")
         if path=="/logo.png" and (feed.CACHE/"brand.png").is_file():return self.send((feed.CACHE/"brand.png").read_bytes(),"image/png")
